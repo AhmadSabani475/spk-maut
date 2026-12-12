@@ -6,6 +6,18 @@ from maut import CODES, CRITERIA, DEMO_DATA, NAME_COL, WEIGHTS, clean_input, emp
 
 st.set_page_config(page_title="SPK Lokasi Toko/Cabang Baru (MAUT)", page_icon="📍", layout="wide")
 
+
+def _shade(col: pd.Series) -> list[str]:
+    """Gradasi putih -> biru untuk nilai 0-1 (tanpa matplotlib)."""
+    out = []
+    for v in col:
+        r = int(255 + (46 - 255) * v)
+        g = int(255 + (117 - 255) * v)
+        b = int(255 + (182 - 255) * v)
+        txt = "#FFFFFF" if v > 0.6 else "#111111"
+        out.append(f"background-color: rgb({r},{g},{b}); color: {txt}")
+    return out
+
 # ---------- Sidebar: kriteria & bobot (terkunci) ----------
 with st.sidebar:
     st.header("Kriteria & Bobot")
@@ -112,7 +124,7 @@ t1, t2, t3 = st.tabs(["Normalisasi", "Kontribusi berbobot", "Rumus"])
 fmt = {c: "{:.4f}" for c in CODES}
 with t1:
     st.caption("Nilai utilitas 0–1 per kriteria. Benefit: (x − min)/(max − min). Cost: (max − x)/(max − min).")
-    st.dataframe(out["normalisasi"].style.format(fmt).background_gradient(subset=CODES, cmap="Blues", vmin=0, vmax=1),
+    st.dataframe(out["normalisasi"].style.format(fmt).apply(_shade, subset=CODES),
                  hide_index=True, width="stretch")
 with t2:
     st.caption("Nilai normalisasi × bobot. Jumlah satu baris = V(x).")
