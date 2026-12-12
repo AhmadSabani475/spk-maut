@@ -1,0 +1,124 @@
+"""Logika perhitungan MAUT (tanpa Streamlit) agar mudah dites.
+
+Kriteria dan bobot DIKUNCI di sini. Urutan CRITERIA = urutan prioritas (peringkat 1..7),
+bobot dihitung otomatis dengan Rank Order Centroid (ROC):
+
+    W_k = (1/m) * sum_{i=k..m} (1/i)
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+
+@dataclass(frozen=True)
+class Criterion:
+    kode: str
+    nama: str
+    tipe: str          # "Benefit" atau "Cost"
+    satuan: str
+    min_val: float = 0.0
+    max_val: float | None = None
+
+
+# Urutan = prioritas ROC (C1 paling penting).
+CRITERIA: tuple[Criterion, ...] = (
+    Criterion("C1", "Potensi Pasar & Keramaian", "Benefit", "jiwa/km²"),
+    Criterion("C2", "Aksesibilitas & Lalu Lintas", "Benefit", "kendaraan/jam"),
+    Criterion("C3", "Biaya Sewa & Operasional", "Cost", "juta Rp/tahun"),
+    Criterion("C4", "Kelayakan, Luas & Fasilitas", "Benefit", "m²"),
+    Criterion("C5", "Kedekatan Fasilitas Umum", "Cost", "km"),
+    Criterion("C6", "Jumlah Kompetitor", "Cost", "unit usaha"),
+    Criterion("C7", "Keamanan & Risiko Lingkungan", "Benefit", "skor 1–5", 1.0, 5.0),
+)
+
+CODES = [c.kode for c in CRITERIA]
+NAME_COL = "Alternatif"
+
+
+def roc_weights(m: int) -> np.ndarray:
+    """Bobot Rank Order Centroid untuk m kriteria (jumlah tepat 1)."""
+    return np.array([sum(1.0 / i for i in range(k, m + 1)) / m for k in range(1, m + 1)])
+
+
+WEIGHTS = roc_weights(len(CRITERIA))
+
+# Data demo (5 alternatif dari template Excel). C3 dalam juta rupiah per tahun.
+DEMO_DATA = pd.DataFrame(
+    [
+        ["Ruko Jl. Sudirman",      4200, 1450, 85, 160, 0.5, 4, 4],
+        ["Ruko Jl. Ahmad Yani",    3800, 1200, 65, 140, 0.8, 3, 5],
+        ["Kios Pasar Baru",        4800, 1600, 55,  90, 0.3, 6, 3],
+        ["Ruko Simpang Harapan",   3100,  950, 45, 180, 1.5, 2, 4],
+        ["Area Niaga Merdeka",     4500, 1350, 75, 150, 0.4, 2, 5],
+    ],
+    columns=[NAME_COL] + CODES,
+).astype({c: float for c in CODES})
+
+
+def empty_table() -> pd.DataFrame:
+    df = pd.DataFrame({NAME_COL: pd.Series(dtype="object")})
+    for c in CODES:
+        df[c] = pd.Series(dtype="float64")
+    return df
+
+
+def clean_input(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+    """Buang baris kosong total, lalu validasi. Mengembalikan (data_bersih, daftar_error)."""
+    errors: list[str] = []
+    d = df.copy()
+    d[NAME_COL] = d[NAME_COL].astype("object").where(d[NAME_COL].notna(), "").astype(str).str.strip()
+    for c in CODES:
+        d[c] = pd.to_numeric(d[c], errors="coerce")
+
+    blank = (d[NAME_COL] == "") & d[CODES].isna().all(axis=1)
+    d = d[~blank].reset_index(drop=True)
+
+    for i, row in d.iterrows():
+        label = row[NAME_COL] or f"baris ke-{i + 1}"
+        if row[NAME_COL] == "":
+            errors.append(f"Baris ke-{i + 1}: nama alternatif belum diisi.")
+        missing = [c for c in CODES if pd.isna(row[c])]
+        if missing:
+            errors.append(f"{label}: nilai {', '.join(missing)} belum diisi.")
+        for crit in CRITERIA:
+            v = row[crit.kode]
+            if pd.isna(v):
+                continue
+            if v < crit.min_val or (crit.max_val is not None and v > crit.max_val):
+                rng = f"{crit.min_val:g}–{crit.max_val:g}" if crit.max_val is not None else f"≥ {crit.min_val:g}"
+                errors.append(f"{label}: {crit.kode} harus dalam rentang {rng}.")
+
+    dup = d[NAME_COL][d[NAME_COL] != ""]
+    for name in dup[dup.duplicated()].unique():
+        errors.append(f"Nama alternatif ganda: “{name}”.")
+    if len(d) < 2:
+        errors.append("Minimal 2 alternatif diperlukan untuk perbandingan.")
+    return d, errors
+
+
+def evaluate(clean: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """Hitung normalisasi, kontribusi berbobot, V(x), dan peringkat (data harus sudah valid)."""
+    X = clean[CODES].to_numpy(float)
+    mn, mx = X.min(axis=0), X.max(axis=0)
+    span = mx - mn
+    is_cost = np.array([c.tipe == "Cost" for c in CRITERIA])
+
+    safe = np.where(span == 0, 1.0, span)            # hindari pembagian nol
+    benefit = (X - mn) / safe
+    cost = (mx - X) / safe
+    N = np.where(is_cost, cost, benefit)
+    N[:, span == 0] = 0.0                            # kolom konstan -> 0 (sama dgn template Excel)
+
+    contrib = N * WEIGHTS
+    V = contrib.sum(axis=1)
+    rank = pd.Series(V).rank(ascending=False, method="min").astype(int).to_numpy()
+
+    names = clean[NAME_COL].to_numpy()
+    norm_df = pd.DataFrame(N, columns=CODES).assign(**{NAME_COL: names})[[NAME_COL] + CODES]
+    contrib_df = pd.DataFrame(contrib, columns=CODES).assign(**{NAME_COL: names})[[NAME_COL] + CODES]
+    result = pd.DataFrame({NAME_COL: names, "V(x)": V, "Peringkat": rank})
+    result = result.sort_values(["Peringkat", NAME_COL]).reset_index(drop=True)
+    return {"normalisasi": norm_df, "kontribusi": contrib_df, "hasil": result}
