@@ -65,8 +65,6 @@ for c in CRITERIA:
     col_cfg[c.kode] = st.column_config.NumberColumn(
         f"{c.kode} {c.nama} ({c.satuan}) · {c.tipe}",
         help=f"{c.tipe}: {'semakin besar semakin baik' if c.tipe == 'Benefit' else 'semakin kecil semakin baik'}. Satuan: {c.satuan}.",
-        format="%.3f",
-        step=0.001,
         **rng,
     )
 

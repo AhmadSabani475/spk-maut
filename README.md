@@ -24,7 +24,7 @@ Kriteria dan bobot sudah terkunci. Pengguna hanya perlu memasukkan alternatif lo
 | C4 | Kelayakan, Luas & Fasilitas | Benefit | m² | 0,1085 |
 | C5 | Kedekatan Fasilitas Umum | Cost | km | 0,0728 |
 | C6 | Jumlah Kompetitor | Cost | unit usaha | 0,0442 |
-| C7 | Keamanan & Risiko Lingkungan | Benefit | skor 0–5 | 0,0204 |
+| C7 | Keamanan & Risiko Lingkungan | Benefit | skor 1–5 | 0,0204 |
 
 Urutan kriteria di atas adalah urutan prioritas (C1 paling penting).
 
