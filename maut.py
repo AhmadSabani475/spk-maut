@@ -31,7 +31,7 @@ CRITERIA: tuple[Criterion, ...] = (
     Criterion("C4", "Kelayakan, Luas & Fasilitas", "Benefit", "m²"),
     Criterion("C5", "Kedekatan Fasilitas Umum", "Cost", "km"),
     Criterion("C6", "Jumlah Kompetitor", "Cost", "unit usaha"),
-    Criterion("C7", "Keamanan & Risiko Lingkungan", "Benefit", "skor 1–5", 1.0, 5.0),
+    Criterion("C7", "Keamanan & Risiko Lingkungan", "Benefit", "skor 0–5", 0.0, 5.0),
 )
 
 CODES = [c.kode for c in CRITERIA]
@@ -45,14 +45,14 @@ def roc_weights(m: int) -> np.ndarray:
 
 WEIGHTS = roc_weights(len(CRITERIA))
 
-# Data demo (5 alternatif dari template Excel). C3 dalam juta rupiah per tahun.
+# Data demo default (5 alternatif kawasan Purwakarta).
 DEMO_DATA = pd.DataFrame(
     [
-        ["Ruko Jl. Sudirman",      4200, 1450, 85, 160, 0.5, 4, 4],
-        ["Ruko Jl. Ahmad Yani",    3800, 1200, 65, 140, 0.8, 3, 5],
-        ["Kios Pasar Baru",        4800, 1600, 55,  90, 0.3, 6, 3],
-        ["Ruko Simpang Harapan",   3100,  950, 45, 180, 1.5, 2, 4],
-        ["Area Niaga Merdeka",     4500, 1350, 75, 150, 0.4, 2, 5],
+        ["Kawasan Jl. Veteran (Ciseureh)",                0.647, 0.769, 0.000, 0.778, 0.833, 0.500, 0.500],
+        ["Kawasan Jl. RE Martadinata (Nagri Tengah)",     0.412, 0.385, 0.500, 0.556, 0.583, 0.750, 1.000],
+        ["Kawasan Jl. Ibrahim Singadilaga (Nagri Kaler)", 1.000, 1.000, 0.750, 0.000, 1.000, 0.000, 0.000],
+        ["Kawasan Jl. Raya Bungursari",                   0.000, 0.000, 1.000, 1.000, 0.000, 1.000, 0.500],
+        ["Kawasan Jl. Raya Sadang (Ciwareng)",            0.824, 0.615, 0.250, 0.667, 0.917, 1.000, 1.000],
     ],
     columns=[NAME_COL] + CODES,
 ).astype({c: float for c in CODES})
