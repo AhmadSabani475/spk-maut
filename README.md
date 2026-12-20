@@ -1,42 +1,42 @@
 # 📍 SPK Penentuan Lokasi Toko/Cabang Baru (MAUT)
 
-Aplikasi web berbasis **Streamlit** untuk Sistem Pendukung Keputusan (SPK) penentuan lokasi toko atau cabang baru menggunakan metode **Multi-Attribute Utility Theory (MAUT)**.
-
-Kriteria dan bobot sudah terkunci. Pengguna hanya perlu memasukkan alternatif lokasi beserta nilainya, lalu peringkat dihitung otomatis.
+Aplikasi web berbasis **Streamlit** untuk Sistem Pendukung Keputusan (SPK) penentuan lokasi toko atau cabang baru menggunakan metode **Multi-Attribute Utility Theory (MAUT)** dengan alur perhitungan bertahap yang mengikuti template Excel.
 
 ## Fitur
 
-- Tabel alternatif yang bisa diedit (tambah, hapus, dan ubah baris) dengan data demo bawaan
-- Tombol **Reset ke data demo** dan **Kosongkan tabel**
-- Bobot kriteria dihitung otomatis dengan **Rank Order Centroid (ROC)**
-- Validasi input: nilai kosong, di luar rentang, nama ganda, dan minimal 2 alternatif
-- Hasil peringkat, rekomendasi terbaik, dan bar chart V(x)
-- Detail perhitungan: normalisasi, kontribusi berbobot, dan rumus
-- Unduh hasil dalam format CSV
+Alur perhitungan dibagi menjadi 5 langkah berurutan:
+
+1. **Kriteria dan Bobot Awal** — tabel kriteria dengan `Bobot Awal` yang bisa diubah langsung + tombol **Reset bobot awal**
+2. **Normalisasi Bobot** — menghitung `W_j = w_j / Σ w_i` beserta baris **Total** dan rumus
+3. **Matriks Keputusan & Nilai Min/Max** — tabel alternatif yang bisa diedit (tambah, hapus, ubah baris), tombol **Reset ke data demo** dan **Kosongkan tabel**, serta ringkasan **Nilai Min & Nilai Max**
+4. **Normalisasi Matriks Keputusan** — tabel utilitas 0–1 (3 desimal dengan gradasi warna), rumus Benefit/Cost, serta expander rincian kontribusi berbobot (`W_j × U_ij`)
+5. **Evaluasi Total V(x) & Peringkat** — rumus, rekomendasi terbaik, tabel peringkat, bar chart `V(x)`, dan unduh hasil CSV
+
+Dilengkapi validasi input (bobot kosong/negatif/total 0, nilai alternatif kosong, di luar rentang, nama ganda, dan minimal 2 alternatif).
 
 ## Kriteria dan Bobot
 
-| Kode | Kriteria | Tipe | Satuan | Bobot ROC |
-|------|----------|------|--------|-----------|
-| C1 | Potensi Pasar & Keramaian | Benefit | jiwa/km² | 0,3704 |
-| C2 | Aksesibilitas & Lalu Lintas | Benefit | kendaraan/jam | 0,2276 |
-| C3 | Biaya Sewa & Operasional | Cost | juta Rp/tahun | 0,1561 |
-| C4 | Kelayakan, Luas & Fasilitas | Benefit | m² | 0,1085 |
-| C5 | Kedekatan Fasilitas Umum | Cost | km | 0,0728 |
-| C6 | Jumlah Kompetitor | Cost | unit usaha | 0,0442 |
-| C7 | Keamanan & Risiko Lingkungan | Benefit | skor 1–5 | 0,0204 |
+| Kode | Kriteria | Tipe | Satuan | Bobot Awal | Bobot Ternormalisasi |
+|------|----------|------|--------|------------|----------------------|
+| C1 | Potensi Pasar & Keramaian | Benefit | Jiwa/km² atau skor 1–5 | 5 | 0,25 |
+| C2 | Aksesibilitas & Lalu Lintas | Benefit | Kendaraan/jam atau skor 1–5 | 4 | 0,20 |
+| C3 | Biaya Sewa & Operasional | Cost | juta Rp/tahun | 3 | 0,15 |
+| C4 | Kelayakan, Luas & Fasilitas | Benefit | m² atau skor 1–5 | 3 | 0,15 |
+| C5 | Kedekatan Fasilitas Umum | Cost | km | 2 | 0,10 |
+| C6 | Jumlah Kompetitor | Cost | Unit usaha | 2 | 0,10 |
+| C7 | Keamanan & Risiko Lingkungan | Benefit | Skor 1–5 | 1 | 0,05 |
 
-Urutan kriteria di atas adalah urutan prioritas (C1 paling penting).
+Total bobot awal = **20**, total bobot ternormalisasi = **1,00**.
 
 ## Metode
 
-**Bobot (ROC)**, untuk kriteria peringkat *k* dari *m* kriteria:
+**Normalisasi bobot**:
 
 ```
-W_k = (1/m) × Σ (1/i), i = k … m
+W_j = w_j / Σ w_i, i = 1 … n
 ```
 
-**Normalisasi (utilitas linear)**:
+**Normalisasi matriks keputusan (utilitas linear)**:
 
 ```
 Benefit: U(x) = (x − x⁻) / (x⁺ − x⁻)
@@ -57,8 +57,8 @@ Alternatif dengan V(x) tertinggi adalah rekomendasi terbaik.
 
 ```
 .
-├── app.py             # Tampilan Streamlit
-├── maut.py            # Logika perhitungan (kriteria, bobot ROC, normalisasi, V(x))
+├── app.py             # Tampilan Streamlit (alur 5 langkah)
+├── maut.py            # Logika perhitungan (bobot, normalisasi, min/max, V(x))
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -88,12 +88,12 @@ Aplikasi terbuka di `http://localhost:8501`.
 3. Pilih **Create app**, lalu pilih repositori dan branch.
 4. Isi **Main file path** dengan `app.py`, lalu klik **Deploy**.
 
-## Mengubah Kriteria atau Bobot
+## Mengubah Kriteria atau Data Demo
 
-Semua kriteria dan bobot didefinisikan di `maut.py`:
+Semua kriteria, bobot awal default, dan data demo didefinisikan di `maut.py`:
 
-- Ubah, tambah, atau hapus kriteria pada tuple `CRITERIA`. Urutannya menentukan prioritas ROC.
-- Jika ingin bobot manual, ganti `WEIGHTS`, misalnya `np.array([5, 4, 3, 3, 2, 2, 1]) / 20`. Jumlah bobot harus 1.
+- Ubah nilai `bobot_awal` pada tuple `CRITERIA` untuk mengganti bobot default.
+- Bobot awal juga bisa diubah langsung di **Langkah 1** pada aplikasi Streamlit.
 - Data demo ada di `DEMO_DATA`.
 
 ## Catatan Penggunaan

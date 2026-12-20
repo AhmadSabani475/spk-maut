@@ -2,7 +2,20 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from maut import CODES, CRITERIA, DEMO_DATA, NAME_COL, WEIGHTS, clean_input, empty_table, evaluate
+from maut import (
+    CODES,
+    CRITERIA,
+    DEFAULT_RAW_WEIGHTS,
+    DEMO_DATA,
+    NAME_COL,
+    clean_input,
+    clean_weights,
+    criteria_table,
+    empty_table,
+    evaluate,
+    normalize_weights,
+    weight_normalization_table,
+)
 
 st.set_page_config(page_title="SPK Lokasi Toko/Cabang Baru (MAUT)", page_icon="📍", layout="wide")
 
@@ -18,36 +31,130 @@ def _shade(col: pd.Series) -> list[str]:
         out.append(f"background-color: rgb({r},{g},{b}); color: {txt}")
     return out
 
-# ---------- Sidebar: kriteria & bobot (terkunci) ----------
+
+def _highlight_last_row(df: pd.DataFrame) -> pd.DataFrame:
+    """Beri sorotan abu-abu lembut dan tebal pada baris terakhir (Total)."""
+    styles = pd.DataFrame("", index=df.index, columns=df.columns)
+    styles.iloc[-1, :] = "background-color: #F0F2F6; font-weight: bold"
+    return styles
+
+
+# ---------- Session state ----------
+if "criteria_base" not in st.session_state:
+    st.session_state.criteria_base = criteria_table()
+    st.session_state.weight_v = 0
+
+if "base" not in st.session_state:
+    st.session_state.base = DEMO_DATA.copy()
+    st.session_state.editor_v = 0
+
+# ---------- Header ----------
+st.title("📍 SPK Penentuan Lokasi Toko/Cabang Baru")
+st.write(
+    "Metode **Multi-Attribute Utility Theory (MAUT)** dengan alur perhitungan bertahap "
+    "mengikuti template Excel: **Bobot Awal → Normalisasi Bobot → Matriks Keputusan (Min/Max) → "
+    "Normalisasi Matriks → Evaluasi Total V(x) & Peringkat**."
+)
+
+# ---------- Langkah 1: Kriteria & Bobot Awal ----------
+st.subheader("1. Kriteria dan Bobot")
+w_btn, _ = st.columns([1.4, 5.6])
+if w_btn.button("↺ Reset bobot awal"):
+    st.session_state.criteria_base = criteria_table(DEFAULT_RAW_WEIGHTS)
+    st.session_state.weight_v += 1
+
+edited_criteria = st.data_editor(
+    st.session_state.criteria_base,
+    disabled=["Kode", "Nama Kriteria", "Tipe", "Satuan"],
+    hide_index=True,
+    width="stretch",
+    key=f"weight_editor_{st.session_state.weight_v}",
+    column_config={
+        "Bobot Awal": st.column_config.NumberColumn(
+            "Bobot Awal",
+            help="Ubah bobot awal tiap kriteria (≥ 0). Akan dinormalisasi otomatis pada langkah 2.",
+            min_value=0.0,
+            step=1.0,
+            format="%g",
+        )
+    },
+)
+
+raw_w, w_errors = clean_weights(edited_criteria)
+if w_errors:
+    st.warning("Perbaiki dulu bobot berikut:\n\n" + "\n".join(f"- {e}" for e in w_errors))
+    st.stop()
+
+norm_w = normalize_weights(raw_w)
+st.caption(f"Total Bobot Awal: **{raw_w.sum():g}**")
+
+# ---------- Sidebar: ringkasan alur & bobot aktif ----------
 with st.sidebar:
-    st.header("Kriteria & Bobot")
-    st.caption("Terkunci. Bobot dihitung dengan Rank Order Centroid (ROC) berdasarkan urutan prioritas.")
+    st.header("Alur Perhitungan")
+    st.markdown(
+        "1. Kriteria dan Bobot Awal\n"
+        "2. Normalisasi Bobot\n"
+        "3. Matriks Keputusan & Min/Max\n"
+        "4. Normalisasi Matriks Keputusan\n"
+        "5. Evaluasi Total V(x) & Peringkat"
+    )
+    st.divider()
+    st.subheader("Bobot Aktif")
     bobot_df = pd.DataFrame(
         {
             "Kode": CODES,
-            "Kriteria": [c.nama for c in CRITERIA],
             "Tipe": [c.tipe for c in CRITERIA],
-            "Bobot": WEIGHTS,
+            "Bobot": norm_w,
         }
     )
     st.dataframe(
         bobot_df,
         hide_index=True,
         width="stretch",
-        column_config={"Bobot": st.column_config.ProgressColumn("Bobot", format="percent", min_value=0, max_value=float(WEIGHTS.max()))},
+        column_config={
+            "Bobot": st.column_config.ProgressColumn(
+                "Bobot",
+                format="percent",
+                min_value=0.0,
+                max_value=float(norm_w.max()),
+            )
+        },
     )
-    st.caption(f"Total bobot: {WEIGHTS.sum():.2f}")
+    st.caption(f"Total bobot ternormalisasi: {norm_w.sum():.2f}")
 
-# ---------- Header ----------
-st.title("📍 SPK Penentuan Lokasi Toko/Cabang Baru")
-st.write("Metode **Multi-Attribute Utility Theory (MAUT)**. Isi nilai tiap alternatif lokasi pada tabel di bawah, hasil peringkat langsung diperbarui.")
+# ---------- Langkah 2: Normalisasi Bobot ----------
+st.subheader("2. Normalisasi Bobot")
+w_left, w_right = st.columns([1.6, 1])
+with w_left:
+    w_df = weight_normalization_table(raw_w)
+    total_row = pd.DataFrame(
+        [
+            {
+                "Kode": "",
+                "Nama Kriteria": "Total",
+                "Bobot Awal": float(raw_w.sum()),
+                "Bobot Ternormalisasi": float(norm_w.sum()),
+            }
+        ]
+    )
+    w_display = pd.concat([w_df, total_row], ignore_index=True)
+    w_styled = w_display.style.format(
+        {"Bobot Awal": "{:g}", "Bobot Ternormalisasi": "{:.2f}"}
+    ).apply(_highlight_last_row, axis=None)
+    st.dataframe(w_styled, hide_index=True, width="stretch")
 
-# ---------- State tabel ----------
-if "base" not in st.session_state:
-    st.session_state.base = DEMO_DATA.copy()
-    st.session_state.editor_v = 0
+with w_right:
+    with st.container(border=True):
+        st.markdown("**Rumus Normalisasi Bobot**")
+        st.latex(r"W_j = \frac{w_j}{\sum_{i=1}^{n} w_i}")
+        st.caption(
+            "Setiap bobot awal dibagi dengan total seluruh bobot awal "
+            f"({raw_w.sum():g}) sehingga jumlah bobot ternormalisasi tepat 1,00."
+        )
 
-c1, c2, _ = st.columns([1.2, 1.2, 5])
+# ---------- Langkah 3: Matriks Keputusan & Nilai Min / Max ----------
+st.subheader("3. Matriks Keputusan")
+c1, c2, _ = st.columns([1.4, 1.4, 4.2])
 if c1.button("↺ Reset ke data demo"):
     st.session_state.base = DEMO_DATA.copy()
     st.session_state.editor_v += 1
@@ -55,8 +162,6 @@ if c2.button("🗑 Kosongkan tabel"):
     st.session_state.base = empty_table()
     st.session_state.editor_v += 1
 
-# ---------- Editor ----------
-st.subheader("1. Data alternatif")
 col_cfg = {NAME_COL: st.column_config.TextColumn("Alternatif", help="Nama/lokasi alternatif", width="medium")}
 for c in CRITERIA:
     rng = {"min_value": c.min_val}
@@ -78,31 +183,72 @@ edited = st.data_editor(
 )
 st.caption("Klik baris kosong paling bawah untuk menambah alternatif. Pilih baris lalu tekan Delete untuk menghapus. Gunakan satu jenis satuan per kolom.")
 
-# ---------- Validasi & hitung ----------
+# Validasi & hitung
 clean, errors = clean_input(edited)
 if errors:
     st.warning("Perbaiki dulu data berikut:\n\n" + "\n".join(f"- {e}" for e in errors))
     st.stop()
 
-out = evaluate(clean)
+out = evaluate(clean, norm_w)
+
+st.markdown("**Nilai Min & Nilai Max**")
+mm_fmt = {c: "{:g}" for c in CODES}
+mm_styled = out["min_max"].style.format(mm_fmt).apply(
+    lambda _: ["background-color: #F0F2F6; font-weight: bold" for _ in out["min_max"].columns],
+    axis=1,
+)
+st.dataframe(mm_styled, hide_index=True, width="stretch")
+
+# ---------- Langkah 4: Normalisasi Matriks Keputusan ----------
+st.subheader("4. Normalisasi Matriks Keputusan")
+with st.container(border=True):
+    st.latex(r"U(x)=\frac{x-x^-}{x^+-x^-}\quad(\text{Benefit}),\qquad U(x)=\frac{x^+-x}{x^+-x^-}\quad(\text{Cost})")
+    st.caption(
+        "Nilai utilitas 0–1 per kriteria. Jika semua alternatif bernilai sama pada satu kriteria "
+        "(x⁺ = x⁻), utilitas kriteria tersebut dianggap 0."
+    )
+
+norm_fmt = {c: "{:.3f}" for c in CODES}
+st.dataframe(
+    out["normalisasi"].style.format(norm_fmt).apply(_shade, subset=CODES),
+    hide_index=True,
+    width="stretch",
+)
+
+with st.expander("Lihat rincian kontribusi berbobot (Wⱼ × Uᵢⱼ)"):
+    st.caption("Nilai normalisasi × bobot ternormalisasi. Jumlah satu baris = V(x).")
+    kon = out["kontribusi"].copy()
+    kon["V(x)"] = kon[CODES].sum(axis=1)
+    kon_fmt = {c: "{:.4f}" for c in CODES}
+    st.dataframe(kon.style.format({**kon_fmt, "V(x)": "{:.4f}"}), hide_index=True, width="stretch")
+
+# ---------- Langkah 5: Evaluasi Total V(x) & Peringkat ----------
+st.subheader("5. Evaluasi Total V(x) & Peringkat")
+with st.container(border=True):
+    st.latex(r"V(x)=\sum_{j=1}^{n}W_j\cdot U_{ij}")
+
 hasil = out["hasil"]
 best = hasil.iloc[0]
-
-# ---------- Hasil ----------
-st.subheader("2. Hasil peringkat")
 tied = hasil[hasil["Peringkat"] == 1][NAME_COL].tolist()
 if len(tied) > 1:
     st.success(f"Rekomendasi (nilai sama): **{', '.join(tied)}** dengan V(x) = {best['V(x)']:.4f}")
 else:
     st.success(f"Rekomendasi terbaik: **{best[NAME_COL]}** dengan V(x) = {best['V(x)']:.4f}")
 
-left, right = st.columns([1, 1.4])
+left, right = st.columns([1.1, 1.3])
 with left:
-    styled = hasil.style.format({"V(x)": "{:.4f}"}).apply(
-        lambda r: ["background-color: #C6EFCE; font-weight: bold" if r["Peringkat"] == 1 else "" for _ in r], axis=1
+    hasil_display = hasil.rename(columns={"V(x)": "Nilai Evaluasi Total V(x)"})
+    styled = hasil_display.style.format({"Nilai Evaluasi Total V(x)": "{:.4f}"}).apply(
+        lambda r: ["background-color: #C6EFCE; font-weight: bold" if r["Peringkat"] == 1 else "" for _ in r],
+        axis=1,
     )
     st.dataframe(styled, hide_index=True, width="stretch")
-    st.download_button("⬇ Unduh hasil (CSV)", hasil.to_csv(index=False).encode("utf-8"), "hasil_maut.csv", "text/csv")
+    st.download_button(
+        "⬇ Unduh hasil (CSV)",
+        hasil_display.to_csv(index=False).encode("utf-8"),
+        "hasil_maut.csv",
+        "text/csv",
+    )
 with right:
     chart_df = hasil.assign(Terbaik=hasil["Peringkat"] == 1)
     chart = (
@@ -117,22 +263,3 @@ with right:
         .properties(height=max(120, 40 * len(chart_df)))
     )
     st.altair_chart(chart, width="stretch")
-
-# ---------- Detail ----------
-st.subheader("3. Detail perhitungan")
-t1, t2, t3 = st.tabs(["Normalisasi", "Kontribusi berbobot", "Rumus"])
-fmt = {c: "{:.4f}" for c in CODES}
-with t1:
-    st.caption("Nilai utilitas 0–1 per kriteria. Benefit: (x − min)/(max − min). Cost: (max − x)/(max − min).")
-    st.dataframe(out["normalisasi"].style.format(fmt).apply(_shade, subset=CODES),
-                 hide_index=True, width="stretch")
-with t2:
-    st.caption("Nilai normalisasi × bobot. Jumlah satu baris = V(x).")
-    kon = out["kontribusi"].copy()
-    kon["V(x)"] = kon[CODES].sum(axis=1)
-    st.dataframe(kon.style.format({**fmt, "V(x)": "{:.4f}"}), hide_index=True, width="stretch")
-with t3:
-    st.latex(r"W_k = \frac{1}{m}\sum_{i=k}^{m}\frac{1}{i}")
-    st.latex(r"U(x)=\frac{x-x^-}{x^+-x^-}\quad(\text{Benefit}),\qquad U(x)=\frac{x^+-x}{x^+-x^-}\quad(\text{Cost})")
-    st.latex(r"V(x)=\sum_{j=1}^{n}W_j\cdot U_{ij}")
-    st.caption("Jika semua alternatif bernilai sama pada satu kriteria (x⁺ = x⁻), utilitas kriteria itu dianggap 0.")
