@@ -35,7 +35,7 @@ def _shade(col: pd.Series) -> list[str]:
 def _highlight_last_row(df: pd.DataFrame) -> pd.DataFrame:
     """Beri sorotan abu-abu lembut dan tebal pada baris terakhir (Total)."""
     styles = pd.DataFrame("", index=df.index, columns=df.columns)
-    styles.iloc[-1, :] = "background-color: #F0F2F6; font-weight: bold"
+    styles.iloc[-1, :] = "background-color: #E8EEF5; color: #111111; font-weight: bold"
     return styles
 
 
@@ -58,7 +58,7 @@ st.write(
 
 # ---------- Langkah 1: Kriteria & Bobot Awal ----------
 st.subheader("1. Kriteria dan Bobot")
-w_btn, _ = st.columns([1.4, 5.6])
+w_btn, _ = st.columns([2, 5])
 if w_btn.button("↺ Reset bobot awal"):
     st.session_state.criteria_base = criteria_table(DEFAULT_RAW_WEIGHTS)
     st.session_state.weight_v += 1
@@ -154,7 +154,7 @@ with w_right:
 
 # ---------- Langkah 3: Matriks Keputusan & Nilai Min / Max ----------
 st.subheader("3. Matriks Keputusan")
-c1, c2, _ = st.columns([1.4, 1.4, 4.2])
+c1, c2, _ = st.columns([2, 2, 4])
 if c1.button("↺ Reset ke data demo"):
     st.session_state.base = DEMO_DATA.copy()
     st.session_state.editor_v += 1
@@ -168,8 +168,8 @@ for c in CRITERIA:
     if c.max_val is not None:
         rng["max_value"] = c.max_val
     col_cfg[c.kode] = st.column_config.NumberColumn(
-        f"{c.kode} {c.nama} ({c.satuan}) · {c.tipe}",
-        help=f"{c.tipe}: {'semakin besar semakin baik' if c.tipe == 'Benefit' else 'semakin kecil semakin baik'}. Satuan: {c.satuan}.",
+        f"{c.kode} ({c.tipe})",
+        help=f"{c.nama} — {c.tipe}: {'semakin besar semakin baik' if c.tipe == 'Benefit' else 'semakin kecil semakin baik'}. Satuan: {c.satuan}.",
         **rng,
     )
 
@@ -194,7 +194,7 @@ out = evaluate(clean, norm_w)
 st.markdown("**Nilai Min & Nilai Max**")
 mm_fmt = {c: "{:g}" for c in CODES}
 mm_styled = out["min_max"].style.format(mm_fmt).apply(
-    lambda _: ["background-color: #F0F2F6; font-weight: bold" for _ in out["min_max"].columns],
+    lambda _: ["background-color: #E8EEF5; color: #111111; font-weight: bold" for _ in out["min_max"].columns],
     axis=1,
 )
 st.dataframe(mm_styled, hide_index=True, width="stretch")
@@ -239,7 +239,7 @@ left, right = st.columns([1.1, 1.3])
 with left:
     hasil_display = hasil.rename(columns={"V(x)": "Nilai Evaluasi Total V(x)"})
     styled = hasil_display.style.format({"Nilai Evaluasi Total V(x)": "{:.4f}"}).apply(
-        lambda r: ["background-color: #C6EFCE; font-weight: bold" if r["Peringkat"] == 1 else "" for _ in r],
+        lambda r: ["background-color: #C6EFCE; color: #111111; font-weight: bold" if r["Peringkat"] == 1 else "" for _ in r],
         axis=1,
     )
     st.dataframe(styled, hide_index=True, width="stretch")
