@@ -16,6 +16,7 @@ from maut import (
     normalize_weights,
     weight_normalization_table,
 )
+from pdf_report import build_pdf_report
 
 st.set_page_config(page_title="SPK Lokasi Toko/Cabang Baru (MAUT)", page_icon="📍", layout="wide")
 
@@ -121,6 +122,8 @@ with st.sidebar:
         },
     )
     st.caption(f"Total bobot ternormalisasi: {norm_w.sum():.2f}")
+    st.divider()
+    sidebar_pdf = st.empty()
 
 # ---------- Langkah 2: Normalisasi Bobot ----------
 st.subheader("2. Normalisasi Bobot")
@@ -190,6 +193,16 @@ if errors:
     st.stop()
 
 out = evaluate(clean, norm_w)
+pdf_bytes = build_pdf_report(raw_w, norm_w, clean, out)
+sidebar_pdf.download_button(
+    "📄 Cetak / Unduh Laporan PDF",
+    data=pdf_bytes,
+    file_name="laporan_spk_maut.pdf",
+    mime="application/pdf",
+    type="primary",
+    width="stretch",
+    key="download_pdf_sidebar",
+)
 
 st.markdown("**Nilai Min & Nilai Max**")
 mm_fmt = {c: "{:g}" for c in CODES}
@@ -243,11 +256,23 @@ with left:
         axis=1,
     )
     st.dataframe(styled, hide_index=True, width="stretch")
-    st.download_button(
+    b1, b2 = st.columns(2)
+    b1.download_button(
+        "📄 Cetak / Unduh PDF",
+        data=pdf_bytes,
+        file_name="laporan_spk_maut.pdf",
+        mime="application/pdf",
+        type="primary",
+        width="stretch",
+        key="download_pdf_main",
+    )
+    b2.download_button(
         "⬇ Unduh hasil (CSV)",
-        hasil_display.to_csv(index=False).encode("utf-8"),
-        "hasil_maut.csv",
-        "text/csv",
+        data=hasil_display.to_csv(index=False).encode("utf-8"),
+        file_name="hasil_maut.csv",
+        mime="text/csv",
+        width="stretch",
+        key="download_csv_main",
     )
 with right:
     chart_df = hasil.assign(Terbaik=hasil["Peringkat"] == 1)

@@ -10,7 +10,7 @@ Alur perhitungan dibagi menjadi 5 langkah berurutan:
 2. **Normalisasi Bobot** — menghitung `W_j = w_j / Σ w_i` beserta baris **Total** dan rumus
 3. **Matriks Keputusan & Nilai Min/Max** — tabel alternatif yang bisa diedit (tambah, hapus, ubah baris), tombol **Reset ke data demo** dan **Kosongkan tabel**, serta ringkasan **Nilai Min & Nilai Max**
 4. **Normalisasi Matriks Keputusan** — tabel utilitas 0–1 (3 desimal dengan gradasi warna), rumus Benefit/Cost, serta expander rincian kontribusi berbobot (`W_j × U_ij`)
-5. **Evaluasi Total V(x) & Peringkat** — rumus, rekomendasi terbaik, tabel peringkat, bar chart `V(x)`, dan unduh hasil CSV
+5. **Evaluasi Total V(x) & Peringkat** — rumus, rekomendasi terbaik, tabel peringkat, bar chart `V(x)`, cetak/unduh laporan **PDF** lengkap 5 langkah, dan unduh hasil CSV
 
 Dilengkapi validasi input (bobot kosong/negatif/total 0, nilai alternatif kosong, di luar rentang, nama ganda, dan minimal 2 alternatif).
 
@@ -59,6 +59,7 @@ Alternatif dengan V(x) tertinggi adalah rekomendasi terbaik.
 .
 ├── app.py             # Tampilan Streamlit (alur 5 langkah)
 ├── maut.py            # Logika perhitungan (bobot, normalisasi, min/max, V(x))
+├── pdf_report.py      # Generator laporan PDF lengkap 5 langkah
 ├── requirements.txt
 ├── .gitignore
 └── README.md
