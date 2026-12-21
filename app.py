@@ -3,13 +3,17 @@ import pandas as pd
 import streamlit as st
 
 from maut import (
+    C7_RUBRIC,
     CODES,
     CRITERIA,
     DEFAULT_RAW_WEIGHTS,
     DEMO_DATA,
     NAME_COL,
+    QUANT_CODES,
+    build_conclusion,
     clean_input,
     clean_weights,
+    compute_scale_info,
     criteria_table,
     empty_table,
     evaluate,
@@ -96,8 +100,10 @@ with st.sidebar:
         "1. Kriteria dan Bobot Awal\n"
         "2. Normalisasi Bobot\n"
         "3. Matriks Keputusan & Min/Max\n"
+        "3b. Skala Skor 1–5 & Rubrik C7\n"
         "4. Normalisasi Matriks Keputusan\n"
-        "5. Evaluasi Total V(x) & Peringkat"
+        "5. Evaluasi Total V(x) & Peringkat\n"
+        "6. Kesimpulan"
     )
     st.divider()
     st.subheader("Bobot Aktif")
@@ -192,7 +198,39 @@ if errors:
     st.warning("Perbaiki dulu data berikut:\n\n" + "\n".join(f"- {e}" for e in errors))
     st.stop()
 
-out = evaluate(clean, norm_w)
+scale_info = compute_scale_info(clean)
+
+st.markdown("**Nilai Min & Nilai Max**")
+mm_fmt = {c: "{:g}" for c in CODES}
+mm_styled = scale_info["min_max"].style.format(mm_fmt).apply(
+    lambda _: ["background-color: #E8EEF5; color: #111111; font-weight: bold" for _ in scale_info["min_max"].columns],
+    axis=1,
+)
+st.dataframe(mm_styled, hide_index=True, width="stretch")
+
+# ---------- Langkah 3b: Perhitungan Skala Skor 1–5 & Rubrik C7 ----------
+st.subheader("3b. Perhitungan Skala Skor 1–5 & Rubrik Penilaian")
+with st.container(border=True):
+    st.latex(r"i = \frac{X_{\max} - X_{\min}}{5}")
+    st.caption(
+        "**Benefit (C1, C2, C4):** nilai terkecil = Skor 1 (Sangat Buruk), terbesar = Skor 5 (Sangat Bagus). "
+        "**Cost (C3, C5, C6):** nilai terkecil = Skor 5 (terbaik), terbesar = Skor 1 (terburuk). "
+        "Jika sebuah kriteria Cost dicentang memakai **Skor 1–5**, normalisasi MAUT otomatis memprosesnya "
+        "sebagai **Benefit** agar tidak terbalik dua kali. **C7** menggunakan rubrik kualitatif."
+    )
+
+mode_skala = st.radio(
+    "Mode nilai untuk perhitungan MAUT:",
+    options=["Nilai Asli (Kuantitatif C1–C6 + Skor C7)", "Skor Konversi Skala 1–5 (C1–C7)"],
+    horizontal=True,
+    key="mode_skala",
+)
+use_scale_all = mode_skala.startswith("Skor Konversi")
+active_scale = QUANT_CODES if use_scale_all else []
+
+st.dataframe(scale_info["scale_summary"], hide_index=True, width="stretch")
+
+out = evaluate(clean, norm_w, active_scale)
 pdf_bytes = build_pdf_report(raw_w, norm_w, clean, out)
 sidebar_pdf.download_button(
     "📄 Cetak / Unduh Laporan PDF",
@@ -204,16 +242,33 @@ sidebar_pdf.download_button(
     key="download_pdf_sidebar",
 )
 
-st.markdown("**Nilai Min & Nilai Max**")
-mm_fmt = {c: "{:g}" for c in CODES}
-mm_styled = out["min_max"].style.format(mm_fmt).apply(
-    lambda _: ["background-color: #E8EEF5; color: #111111; font-weight: bold" for _ in out["min_max"].columns],
-    axis=1,
-)
-st.dataframe(mm_styled, hide_index=True, width="stretch")
+with st.expander("Lihat rincian rentang Skor 1–5 per kriteria (C1–C6)"):
+    r_cols = st.columns(2)
+    for idx, info in enumerate(out["scale_ranges"]):
+        with r_cols[idx % 2]:
+            with st.container(border=True):
+                st.markdown(f"**{info['kode']} — {info['nama']}**  \n`{info['tipe']} | i = {info['interval_label'].split('=')[-1].strip() if '=' in info['interval_label'] else info['interval_label']}`")
+                lines = [
+                    f"- **Skor {it['skor']}** ({it['kategori']}): {it['rentang']} {info['satuan'].split('atau')[0].strip()}"
+                    for it in info["items"]
+                ]
+                st.markdown("\n".join(lines))
+
+with st.expander("Lihat matriks hasil konversi Skor 1–5 (C1–C7)", expanded=use_scale_all):
+    st.caption("Nilai kuantitatif C1–C6 hasil konversi otomatis ke skala 1–5 (C7 menggunakan skor rubrik asli).")
+    sm_fmt = {c: "{:.0f}" for c in CODES}
+    st.dataframe(out["scale_matrix"].style.format(sm_fmt), hide_index=True, width="stretch")
+
+with st.expander("Lihat rubrik penilaian kualitatif C7 (Keamanan & Risiko Lingkungan)"):
+    st.dataframe(pd.DataFrame(C7_RUBRIC), hide_index=True, width="stretch")
 
 # ---------- Langkah 4: Normalisasi Matriks Keputusan ----------
 st.subheader("4. Normalisasi Matriks Keputusan")
+if use_scale_all:
+    st.info(
+        "Mode aktif: **Skor Konversi Skala 1–5 (C1–C7)** — seluruh kriteria diproses sebagai Benefit "
+        "karena kriteria Cost (C3, C5, C6) sudah dibalik menjadi 5 = terbaik."
+    )
 with st.container(border=True):
     st.latex(r"U(x)=\frac{x-x^-}{x^+-x^-}\quad(\text{Benefit}),\qquad U(x)=\frac{x^+-x}{x^+-x^-}\quad(\text{Cost})")
     st.caption(
@@ -288,3 +343,10 @@ with right:
         .properties(height=max(120, 40 * len(chart_df)))
     )
     st.altair_chart(chart, width="stretch")
+
+# ---------- Langkah 6: Kesimpulan ----------
+st.subheader("6. Kesimpulan")
+kesimpulan = build_conclusion(norm_w, out)
+with st.container(border=True):
+    st.write(kesimpulan["ringkasan"])
+    st.markdown("\n".join(f"- {p}" for p in kesimpulan["poin"]))

@@ -4,13 +4,15 @@ Aplikasi web berbasis **Streamlit** untuk Sistem Pendukung Keputusan (SPK) penen
 
 ## Fitur
 
-Alur perhitungan dibagi menjadi 5 langkah berurutan:
+Alur perhitungan dibagi menjadi 6 langkah berurutan:
 
 1. **Kriteria dan Bobot Awal** — tabel kriteria dengan `Bobot Awal` yang bisa diubah langsung + tombol **Reset bobot awal**
 2. **Normalisasi Bobot** — menghitung `W_j = w_j / Σ w_i` beserta baris **Total** dan rumus
 3. **Matriks Keputusan & Nilai Min/Max** — tabel alternatif yang bisa diedit (tambah, hapus, ubah baris), tombol **Reset ke data demo** dan **Kosongkan tabel**, serta ringkasan **Nilai Min & Nilai Max**
+3b. **Perhitungan Skala Skor 1–5 & Rubrik Penilaian** — rumus interval kelas `i = (Xmax − Xmin) / 5`, tombol pilihan mode hitung (**Nilai Asli** vs **Skor Konversi Skala 1–5**), rincian rentang kelas, matriks hasil konversi 1–5, dan rubrik kualitatif `C7` (ikut dicetak ke PDF)
 4. **Normalisasi Matriks Keputusan** — tabel utilitas 0–1 (3 desimal dengan gradasi warna), rumus Benefit/Cost, serta expander rincian kontribusi berbobot (`W_j × U_ij`)
-5. **Evaluasi Total V(x) & Peringkat** — rumus, rekomendasi terbaik, tabel peringkat, bar chart `V(x)`, cetak/unduh laporan **PDF** lengkap 5 langkah, dan unduh hasil CSV
+5. **Evaluasi Total V(x) & Peringkat** — rumus, rekomendasi terbaik, tabel peringkat, bar chart `V(x)`, cetak/unduh laporan **PDF** lengkap 6 langkah, dan unduh hasil CSV
+6. **Kesimpulan** — ringkasan rekomendasi utama, faktor keunggulan, pembanding, dan saran tindak lanjut (tampil di aplikasi & PDF)
 
 Dilengkapi validasi input (bobot kosong/negatif/total 0, nilai alternatif kosong, di luar rentang, nama ganda, dan minimal 2 alternatif).
 
@@ -57,9 +59,9 @@ Alternatif dengan V(x) tertinggi adalah rekomendasi terbaik.
 
 ```
 .
-├── app.py             # Tampilan Streamlit (alur 5 langkah)
-├── maut.py            # Logika perhitungan (bobot, normalisasi, min/max, V(x))
-├── pdf_report.py      # Generator laporan PDF lengkap 5 langkah
+├── app.py             # Tampilan Streamlit (alur 6 langkah)
+├── maut.py            # Logika perhitungan (bobot, normalisasi, min/max, V(x), kesimpulan)
+├── pdf_report.py      # Generator laporan PDF lengkap 6 langkah
 ├── requirements.txt
 ├── .gitignore
 └── README.md

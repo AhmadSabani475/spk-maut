@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from fpdf import FPDF
 
-from maut import CODES, CRITERIA, NAME_COL
+from maut import C7_RUBRIC, CODES, CRITERIA, NAME_COL, build_conclusion
 
 
 MARGIN_X = 14.0
@@ -43,6 +43,7 @@ def _safe_text(val: object) -> str:
         "\u2211": "Sigma",
         "\u207a": "+",
         "\u207b": "-",
+        "\u2248": "~",
     }
     for src, dst in replacements.items():
         text = text.replace(src, dst)
@@ -364,12 +365,121 @@ def build_pdf_report(
         font_size=8.0,
     )
 
-    # ---------- 4. Normalisasi Matriks Keputusan ----------
-    _section_title(pdf, "4. Normalisasi Matriks Keputusan")
+    # ---------- 3b. Panduan & Perhitungan Skala Skor 1-5 ----------
+    active_scale = set(out.get("scale_codes") or [])
+    mode_label = (
+        "Skor Konversi Skala 1-5 (C1-C7)"
+        if active_scale
+        else "Nilai Asli (Kuantitatif C1-C6 + Skor C7)"
+    )
+    _section_title(pdf, "3b. Panduan & Perhitungan Skala Skor 1-5", needed_h=34.0)
     _formula_note(
         pdf,
-        "Benefit: U(x) = (x - min) / (max - min)   |   Cost: U(x) = (max - x) / (max - min)   |   Jika max = min, U(x) = 0",
+        "Rumus interval kelas (C1-C6): i = (Xmax - Xmin) / 5. Benefit: nilai terkecil = Skor 1, terbesar = Skor 5. "
+        "Cost: nilai terkecil = Skor 5 (terbaik), terbesar = Skor 1 (jika dipakai di MAUT, diproses sebagai Benefit).\n"
+        f"Mode MAUT aktif: {mode_label}.",
     )
+    scale_summary_df: pd.DataFrame = out["scale_summary"]
+    s3b_rows = [
+        [
+            str(r["Kode"]),
+            str(r["Nama Kriteria"]),
+            str(r["Tipe"]),
+            str(r["Min (Xmin)"]),
+            str(r["Max (Xmax)"]),
+            str(r["Lebar Interval (i)"]),
+        ]
+        for _, r in scale_summary_df.iterrows()
+    ]
+    _draw_table(
+        pdf,
+        headers=["Kode", "Nama Kriteria", "Tipe", "Min", "Max", "Lebar Interval (i)"],
+        rows=s3b_rows,
+        col_widths=[14.0, 56.0, 18.0, 20.0, 20.0, 54.0],
+        aligns=["C", "L", "C", "R", "R", "L"],
+        font_size=7.6,
+        line_h=4.3,
+    )
+
+    pdf.set_font("Helvetica", "B", 8.6)
+    pdf.set_text_color(*HEADER_FILL)
+    if pdf.get_y() + 26.0 > pdf.page_break_trigger:
+        pdf.add_page()
+    pdf.cell(CONTENT_W, 5.0, _safe_text("Rincian Rentang Skor 1-5 per Kriteria (C1-C6)"), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1.0)
+    range_rows: list[list[str]] = []
+    for info in out["scale_ranges"]:
+        by_score = {int(it["skor"]): str(it["rentang"]) for it in info["items"]}
+        unit_short = str(info["satuan"]).split("atau")[0].strip()
+        range_rows.append(
+            [f"{info['kode']} ({info['tipe']})\n{unit_short}"]
+            + [by_score.get(s, "-") for s in (1, 2, 3, 4, 5)]
+        )
+    _draw_table(
+        pdf,
+        headers=["Kriteria", "Skor 1", "Skor 2", "Skor 3", "Skor 4", "Skor 5"],
+        rows=range_rows,
+        col_widths=[32.0, 30.0, 30.0, 30.0, 30.0, 30.0],
+        aligns=["L", "C", "C", "C", "C", "C"],
+        font_size=7.2,
+        line_h=4.0,
+    )
+
+    pdf.set_font("Helvetica", "B", 8.6)
+    pdf.set_text_color(*HEADER_FILL)
+    if pdf.get_y() + 24.0 > pdf.page_break_trigger:
+        pdf.add_page()
+    pdf.cell(CONTENT_W, 5.0, _safe_text("Matriks Konversi Skor 1-5 (C1-C7)"), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1.0)
+    scale_matrix: pd.DataFrame = out["scale_matrix"]
+    sm_rows = [
+        [str(r[NAME_COL])] + [f"{int(round(float(r[c])))}" for c in CODES]
+        for _, r in scale_matrix.iterrows()
+    ]
+    _draw_table(
+        pdf,
+        headers=["Alternatif"] + CODES,
+        rows=sm_rows,
+        col_widths=[70.0] + [16.0] * len(CODES),
+        aligns=["L"] + ["C"] * len(CODES),
+        font_size=8.0,
+    )
+
+    pdf.set_font("Helvetica", "B", 8.6)
+    pdf.set_text_color(*HEADER_FILL)
+    if pdf.get_y() + 26.0 > pdf.page_break_trigger:
+        pdf.add_page()
+    pdf.cell(CONTENT_W, 5.0, _safe_text("Rubrik Penilaian Kualitatif C7 (Keamanan & Risiko Lingkungan)"), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(1.0)
+    c7_rows = [
+        [
+            str(it["Skor"]),
+            str(it["Kategori Kecocokan"]),
+            str(it["Indikator Penilaian Lapangan (Keamanan & Risiko Banjir)"]),
+        ]
+        for it in C7_RUBRIC
+    ]
+    _draw_table(
+        pdf,
+        headers=["Skor", "Kategori", "Indikator Penilaian Lapangan (Keamanan & Risiko Banjir)"],
+        rows=c7_rows,
+        col_widths=[14.0, 32.0, 136.0],
+        aligns=["C", "L", "L"],
+        font_size=7.6,
+        line_h=4.2,
+    )
+
+    # ---------- 4. Normalisasi Matriks Keputusan ----------
+    _section_title(pdf, "4. Normalisasi Matriks Keputusan")
+    norm_note = (
+        "Benefit: U(x) = (x - min) / (max - min)   |   Cost: U(x) = (max - x) / (max - min)   |   Jika max = min, U(x) = 0"
+    )
+    if active_scale:
+        norm_note += (
+            "\nMode aktif: Skor Konversi Skala 1-5 (C1-C7) - seluruh kriteria diproses sebagai Benefit "
+            "karena Cost sudah dibalik menjadi 5 = terbaik."
+        )
+    _formula_note(pdf, norm_note)
     norm_df = out["normalisasi"]
     s4_rows: list[list[str]] = []
     s4_cell_styles: dict[tuple[int, int], tuple[tuple[int, int, int], tuple[int, int, int]]] = {}
@@ -431,5 +541,46 @@ def build_pdf_report(
     )
 
     _draw_bar_chart(pdf, hasil)
+
+    # ---------- 6. Kesimpulan ----------
+    kesimpulan = build_conclusion(norm_weights, out)
+    ringkasan = _safe_text(kesimpulan["ringkasan"])
+    poin_list = [_safe_text(f"- {p}") for p in kesimpulan["poin"]]
+
+    inner_w = CONTENT_W - 8.0
+    line_h = 4.6
+    pdf.set_font("Helvetica", "B", 8.8)
+    sum_lines = pdf.multi_cell(inner_w, line_h, ringkasan, dry_run=True, output="LINES")
+    pdf.set_font("Helvetica", "", 8.3)
+    bullet_lines_total = 0
+    for item in poin_list:
+        b_lines = pdf.multi_cell(inner_w - 2.0, line_h, item, dry_run=True, output="LINES")
+        bullet_lines_total += len(b_lines)
+
+    box_h = 3.5 + len(sum_lines) * line_h + 2.0 + bullet_lines_total * line_h + max(0, len(poin_list) - 1) * 1.0 + 3.5
+    needed_h = 14.0 + box_h
+    if pdf.get_y() + needed_h > pdf.page_break_trigger:
+        pdf.add_page()
+
+    _section_title(pdf, "6. Kesimpulan", needed_h=needed_h)
+    box_y = pdf.get_y()
+    pdf.set_fill_color(*ZEBRA_FILL)
+    pdf.set_draw_color(*HEADER_FILL)
+    pdf.set_line_width(0.3)
+    pdf.rect(MARGIN_X, box_y, CONTENT_W, box_h, style="DF")
+
+    pdf.set_text_color(*TEXT_DARK)
+    pdf.set_font("Helvetica", "B", 8.8)
+    pdf.set_xy(MARGIN_X + 4.0, box_y + 3.5)
+    pdf.multi_cell(inner_w, line_h, ringkasan, align="L")
+
+    pdf.set_font("Helvetica", "", 8.3)
+    y_cur = pdf.get_y() + 2.0
+    for item in poin_list:
+        pdf.set_xy(MARGIN_X + 6.0, y_cur)
+        pdf.multi_cell(inner_w - 2.0, line_h, item, align="L")
+        y_cur = pdf.get_y() + 1.0
+
+    pdf.set_xy(MARGIN_X, box_y + box_h + 2.0)
 
     return bytes(pdf.output())
